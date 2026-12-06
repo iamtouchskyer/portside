@@ -12,17 +12,21 @@ import time
 import tomllib
 from pathlib import Path, PurePosixPath
 
-from lan_files import (
+from portside_files import (
     atomic_json, fingerprint, identity, inbox_name, open_regular,
     project_id, real_directory, sha256, sync_directory,
 )
 
 
-CONFIG = Path.home() / ".config/lan-project/config.toml"
+CONFIG = Path.home() / ".config/portside/config.toml"
 
 
 class Conflict(Exception):
     pass
+
+
+STATE_DIR = ".portside"
+LEGACY_STATE_DIR = ".lan-project"
 
 
 def read_json(path, default):
@@ -150,8 +154,9 @@ def import_file(server, project, path, pending, previous, reclaim_enabled, lsof,
 
 def import_inbox(server, project, settings):
     inbox = real_directory(Path(settings["path"]).expanduser())
-    state = real_directory(inbox / ".lan-project", create=True)
+    state = real_directory(inbox / STATE_DIR, create=True)
     pending = real_directory(state / "pending", create=True)
+    legacy_pending = inbox / LEGACY_STATE_DIR / "pending"
     reclaim_enabled = settings.get("reclaim", False)
     lsof = shutil.which("lsof")
     if reclaim_enabled and not lsof:
@@ -165,8 +170,12 @@ def import_inbox(server, project, settings):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return 0
+        if legacy_pending.exists():
+            recover_pending(real_directory(legacy_pending), inbox)
         recover_pending(pending, inbox)
         previous = read_json(state / "seen.json", {})
+        if not (state / "seen.json").exists():
+            previous = read_json(inbox / LEGACY_STATE_DIR / "seen.json", {})
         seen = {}
         for path in sorted(inbox.iterdir()):
             try:
@@ -186,8 +195,10 @@ def import_inbox(server, project, settings):
 def report(inboxes):
     for project, settings in inboxes.items():
         path = Path(settings["path"]).expanduser()
-        state = path / ".lan-project"
+        state = path / STATE_DIR
         pending = state / "pending"
+        if not pending.exists():
+            pending = path / LEGACY_STATE_DIR / "pending"
         try:
             local = [p.name for p in path.iterdir() if not p.name.startswith(".")]
             recovery = [p.name for p in pending.iterdir()] if pending.exists() else []
@@ -204,7 +215,9 @@ def pending_count(settings):
     inbox = Path(settings["path"]).expanduser()
     if not inbox.exists():
         return 0
-    previous = read_json(inbox / ".lan-project" / "seen.json", {})
+    previous = read_json(inbox / STATE_DIR / "seen.json", {})
+    if not (inbox / STATE_DIR / "seen.json").exists():
+        previous = read_json(inbox / LEGACY_STATE_DIR / "seen.json", {})
     pending = 0
     for path in real_directory(inbox).iterdir():
         try:

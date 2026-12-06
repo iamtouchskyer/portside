@@ -4,7 +4,7 @@ import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const input = createInterface({ input: process.stdin });
-const folder = process.env.LAN_TEST_CHAT_CONTROL;
+const folder = process.env.PORTSIDE_TEST_CHAT_CONTROL;
 const sessionId = "chat-ui-test";
 let cancelled = false;
 

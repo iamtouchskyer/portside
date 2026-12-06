@@ -5,15 +5,16 @@ import { join } from "node:path";
 import { Projects } from "../app/projects.mjs";
 import { git, inspectFolder, machineStatus, Sync } from "../app/sync.mjs";
 
-const { LAN_TEST_SYNC_REGISTRY: registry, LAN_TEST_SYNC_SSH: ssh } = process.env;
+const { PORTSIDE_TEST_SYNC_REGISTRY: registry, PORTSIDE_TEST_SYNC_SSH: ssh } = process.env;
 assert(registry && ssh, "Provide the isolated Studio test registry and SSH target.");
-const scratch = await mkdtemp(join(tmpdir(), "lan-clients-"));
+const scratch = await mkdtemp(join(tmpdir(), "portside-clients-"));
 const server = { registry, ssh };
 const initialLinks = { dev_url: "http://studio.local:8765/dev", deploy_url: "", deploy_label: "", dev_entry: "pages/index.html" };
 
 async function client(name, connection = server) {
   const config = join(scratch, name + ".json");
-  await writeFile(config, JSON.stringify({ server: connection }));
+  const workspaceDirectory = join(scratch, "Portside-Workspaces");
+  await writeFile(config, JSON.stringify({ server: connection, workspaceDirectory }));
   const projects = new Projects(config, "");
   await projects.load();
   return { projects, sync: new Sync(projects, join(scratch, name + "-sync.json")) };
@@ -22,7 +23,7 @@ async function client(name, connection = server) {
 async function commit(directory, text, message) {
   await writeFile(join(directory, "README.md"), text);
   await git(directory, ["add", "README.md"]);
-  await git(directory, ["-c", "user.name=LAN Test", "-c", "user.email=lan-test@localhost", "commit", "-m", message]);
+  await git(directory, ["-c", "user.name=Portside Test", "-c", "user.email=portside-test@localhost", "commit", "-m", message]);
   return git(directory, ["rev-parse", "HEAD"]);
 }
 
@@ -41,6 +42,8 @@ async function verifyFolderImport(firstClient, secondClient) {
   const original = await readdir(folder);
   const created = await firstClient.sync.share(folder, "folder-project", "Folder Project", selection.commit, initialLinks);
   assert.deepEqual(await readdir(folder), original);
+  assert.equal(created.localCheckout, await realpath(join(scratch, "Portside-Workspaces/folder-project")));
+  assert.deepEqual(await readdir(created.localCheckout).then(files => files.sort()), [".env.example", ".git", ".gitignore", "pages"]);
   const projects = (await secondClient.projects.load()).projects;
   assert.equal(projects.find(project => project.id === created.id).name, "Folder Project");
   assert.equal((await secondClient.projects.status(created.id)).commit, created.commit.slice(0, 7));
@@ -50,7 +53,7 @@ async function verifyFolderImport(firstClient, secondClient) {
   assert.equal(await readFile(join(clone, "pages", "课程.txt"), "utf8"), "preserve notes\n");
   assert.equal(await git(clone, ["rev-list", "--count", "HEAD"]), "1");
   await firstClient.projects.load();
-  assert.equal((await firstClient.sync.describe(created.id)).copy, false);
+  assert.equal((await firstClient.sync.describe(created.id)).copy, true);
   await assert.rejects(firstClient.sync.share(folder, created.id, "Duplicate", null), /已有这个项目 ID/);
   const nested = join(folder, "independent");
   await mkdir(nested);
@@ -84,13 +87,26 @@ async function verifyCopyDestination(client, id) {
   return client.sync.copy(id, join(scratch, "workspaces"));
 }
 
-async function verifyExistingClone(id, checkout, connection) {
-  const { sync } = await client("relink", connection);
+async function verifyExistingClone(id, checkout, connection, previousLinks) {
+  const config = join(scratch, "relink.json");
+  const links = join(scratch, "relink-sync.json");
+  await writeFile(config, JSON.stringify({ server: connection, workspaceDirectory: join(scratch, "Portside-Workspaces") }));
+  await writeFile(links, JSON.stringify(previousLinks));
+  const projects = new Projects(config, "");
+  await projects.load();
+  const sync = new Sync(projects, links);
   const file = join(checkout, "README.md");
   await writeFile(file, "uncommitted source\n");
-  assert.equal(await sync.copy(id, join(checkout, "..")), await realpath(checkout));
+  assert.equal((await sync.describe(id)).path, await realpath(checkout));
+  await assert.rejects(sync.copy(id, join(checkout, "..")), /已有本机工作副本/);
   assert.equal((await sync.describe(id)).dirty, true);
   assert.equal(await readFile(file, "utf8"), "uncommitted source\n");
+  await projects.load();
+  assert.equal((await sync.describe(id)).path, await realpath(checkout));
+  const linked = await sync.links();
+  const current = Object.entries(linked).filter(([key]) => JSON.parse(key)[0] === connection.ssh);
+  assert.equal(current.length, 1);
+  assert.equal(current[0][1], await realpath(checkout));
 }
 
 const a = await client("a");
@@ -100,6 +116,10 @@ const source = join(scratch, "original");
 await mkdir(source);
 await git(source, ["init", "--initial-branch=main"]);
 const initial = await commit(source, "from first client\n", "Initial commit");
+await writeFile(join(source, "README.md"), "uncommitted source\n");
+await assert.rejects(a.sync.share(source, "dirty-project", "Dirty Project", initial), /请先提交|Commit them first/);
+assert.equal((await a.projects.load()).projects.some(project => project.id === "dirty-project"), false);
+await writeFile(join(source, "README.md"), "from first client\n");
 const first = await a.sync.share(source, "verification-project", "Verification Project", initial);
 assert.equal(first.commit, initial);
 assert.equal((await b.projects.load()).projects[0].name, "Verification Project");
@@ -125,7 +145,7 @@ await commit(checkout, "diverged second\n", "Diverge second");
 await assert.rejects(b.sync.change(first.id, "push"), /(fetch first|non-fast-forward|rejected)/);
 await assert.rejects(b.sync.change(first.id, "pull"), /(fast-forward|fast forward)/);
 assert.equal(await readFile(join(checkout, "README.md"), "utf8"), "diverged second\n");
-await verifyExistingClone(first.id, checkout, alternative);
+await verifyExistingClone(first.id, checkout, { ...server, ssh: ssh.split("@").at(-1) }, await b.sync.links());
 await assert.rejects(b.sync.change(first.id, "pull"), /本机修改/);
 assert.equal(await readFile(join(checkout, "README.md"), "utf8"), "uncommitted source\n");
 

@@ -6,7 +6,10 @@ import { basename, dirname, join, relative } from "node:path";
 import { _electron } from "playwright";
 import { executablePath as sourceBinary } from "./app-binary.mjs";
 
-const scratch = await mkdtemp(join(tmpdir(), "lan-projects-fresh-"));
+const testEnvironment = { ...process.env };
+delete testEnvironment.ELECTRON_RUN_AS_NODE;
+
+const scratch = await mkdtemp(join(tmpdir(), "portside-fresh-"));
 let application;
 try {
   const home = join(scratch, "home");
@@ -17,7 +20,7 @@ try {
   application = await _electron.launch({
     args: ["--verify-window", "--user-data-dir=" + join(scratch, "profile")],
     executablePath: join(installed, relative(sourceBundle, sourceBinary)),
-    env: { ...process.env, HOME: home },
+    env: { ...testEnvironment, HOME: home },
   });
   const page = await application.firstWindow();
   await page.getByText("尚未配置", { exact: true }).waitFor();
@@ -26,9 +29,10 @@ try {
   await page.getByRole("button", { name: "连接设置", exact: true }).click();
   assert.equal(await page.locator("#ssh").inputValue(), "");
   assert.equal(await page.locator("#registry").inputValue(), "");
-  assert.equal(await page.locator("#workspace-directory").inputValue(), join(home, "LAN-Workspaces"));
+  assert.equal(await page.locator("#workspace-directory").inputValue(), join(home, "Portside-Workspaces"));
   console.log("Relocated app opened with a clean profile and offered connection setup.");
 } finally {
   if (application) await application.close();
-  await rm(scratch, { recursive: true, force: true });
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  execFileSync("/bin/rm", ["-rf", scratch]);
 }

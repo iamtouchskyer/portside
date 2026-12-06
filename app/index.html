@@ -31,7 +31,7 @@
         <div><strong>Portside</strong><small data-i18n="workspace">项目工作台</small></div>
       </div>
       <div class="nav-title"><span data-i18n="projects">项目</span><button id="refresh" type="button" class="quiet" title="重新读取项目登记表" data-i18n-title="refreshTitle" data-i18n="refresh">刷新</button></div>
-      <nav id="projects" aria-label="局域网项目" data-i18n-label="lanProjects"><p class="nav-empty" data-i18n="readingRegistry">正在读取登记表…</p></nav>
+      <nav id="projects" aria-label="项目" data-i18n-label="projects"><p class="nav-empty" data-i18n="readingRegistry">正在读取登记表…</p></nav>
       <button id="share-open" type="button" class="secondary share-button" disabled><span data-i18n="importFolder">导入本机文件夹</span> <span aria-hidden="true">＋</span></button>
       <div class="connection">
         <div class="connection-status"><i id="connection-dot" class="dot"></i><strong id="connection-label" role="status" data-i18n="connecting">正在连接</strong></div>
@@ -200,7 +200,7 @@
       <p class="small muted" data-i18n="connectionHelp">使用这台电脑已授权的 SSH 密钥和已有 DeepSeek 登录。</p>
       <label for="workspace-directory" data-i18n="localWorkspaceDir">本机工作副本目录</label>
       <div class="folder-field">
-        <input id="workspace-directory" class="mono" placeholder="~/LAN-Workspaces" aria-describedby="workspace-help" spellcheck="false">
+        <input id="workspace-directory" class="mono" placeholder="~/Portside-Workspaces" aria-describedby="workspace-help" spellcheck="false">
         <button id="workspace-choose" type="button" class="secondary" data-i18n="chooseFolder">选择文件夹</button>
       </div>
       <p class="small muted" id="workspace-help" data-i18n="workspaceHelp">每次同步都从此目录打开。留空恢复默认目录。</p>
@@ -225,6 +225,7 @@
         </div>
       </details>
       <p id="share-mode" class="small muted" data-i18n="importHelp">Studio 会为这个文件夹创建私有 Git 仓库和远程工作区。</p>
+      <label id="share-dirty-option" class="checkbox" hidden><input type="checkbox" id="share-dirty"> <span data-i18n="importCommittedOnlyConfirm">只导入已提交版本；未提交修改不会上传</span></label>
       <p id="share-message" class="small" role="status" hidden></p>
       <button id="share-submit" type="submit" class="primary" disabled data-i18n="importStudio">导入到 Studio</button>
     </form>

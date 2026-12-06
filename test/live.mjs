@@ -6,11 +6,14 @@ import { _electron } from "playwright";
 import { Projects } from "../app/projects.mjs";
 import { executablePath } from "./app-binary.mjs";
 
+const testEnvironment = { ...process.env };
+delete testEnvironment.ELECTRON_RUN_AS_NODE;
+
 const baseline = await new Projects("/dev/null", "").load();
 const initial = baseline.projects[0];
 assert(initial, "Configure a LAN profile with at least one registered project before running the live test.");
 
-const profile = await mkdtemp(join(tmpdir(), "lan-projects-profile-"));
+const profile = await mkdtemp(join(tmpdir(), "portside-profile-"));
 const args = [
   "--verify-window",
   "--user-data-dir=" + profile,
@@ -19,7 +22,7 @@ const args = [
 const application = await _electron.launch({
   args,
   executablePath,
-  env: process.env,
+  env: testEnvironment,
 });
 
 async function ready(page) {
@@ -84,7 +87,7 @@ async function chatDisclosure(page) {
   assert.equal(await toggle.getAttribute("aria-expanded"), "true");
   assert.equal(await page.locator(":focus").getAttribute("id"), "chat-title");
   await assertChatLayout(page);
-  if (process.env.LAN_TEST_AXE) await accessibility(page);
+  if (process.env.PORTSIDE_TEST_AXE) await accessibility(page);
   await page.locator("#prompt").fill("Draft from external project");
   await page.keyboard.press("Escape");
   assert.equal(await panel.isVisible(), false);
@@ -97,7 +100,7 @@ async function chatDisclosure(page) {
   await page.setViewportSize({ width: 1220, height: 820 });
   await page.locator("#prompt").fill("");
   await page.locator("#chat-title").click();
-  await screenshot(page, process.env.LAN_TEST_CHAT_SCREENSHOT);
+  await screenshot(page, process.env.PORTSIDE_TEST_CHAT_SCREENSHOT);
   await page.getByRole("button", { name: "返回项目管理", exact: true }).click();
   assert.equal(await panel.isVisible(), false);
   assert.equal(await page.locator(".details").isVisible(), true);
@@ -112,7 +115,7 @@ async function switchLanguage(page) {
   await page.locator("#appearance-open").click();
   await page.locator("#app-language").selectOption("en");
   await page.getByRole("dialog", { name: "Appearance & language" }).waitFor();
-  await page.waitForFunction(async () => (await window.lan.appearance()).language === "en");
+  await page.waitForFunction(async () => (await window.portside.appearance()).language === "en");
   await page.locator("#appearance-close").click();
   await page.getByRole("heading", { name: "Studio workspace", exact: true }).waitFor();
   await page.getByText("Studio only", { exact: true }).waitFor();
@@ -163,9 +166,9 @@ async function chat(page) {
   await page.getByRole("button", { name: "新会话", exact: true }).click();
   await page.getByRole("button", { name: "检查 Git 工作区", exact: true }).click();
   assert.match(await page.locator("#prompt").inputValue(), /只读/);
-  await page.locator("#prompt").fill("Reply with the exact string LAN_PROJECTS_GUI_OK. Do not call tools.");
+  await page.locator("#prompt").fill("Reply with the exact string PORTSIDE_GUI_OK. Do not call tools.");
   await page.getByRole("button", { name: "发送", exact: true }).click();
-  await page.locator(".message.assistant").filter({ hasText: "LAN_PROJECTS_GUI_OK" }).waitFor({
+  await page.locator(".message.assistant").filter({ hasText: "PORTSIDE_GUI_OK" }).waitFor({
     timeout: 85000,
   });
   await page.getByRole("button", { name: "新会话", exact: true }).click();
@@ -253,13 +256,13 @@ try {
   page.on("pageerror", error => errors.push(error.message));
   await ready(page);
   if (initial.origin) await switchLanguage(page);
-  if (process.env.LAN_TEST_AXE) {
-    await page.addInitScript({ path: process.env.LAN_TEST_AXE });
+  if (process.env.PORTSIDE_TEST_AXE) {
+    await page.addInitScript({ path: process.env.PORTSIDE_TEST_AXE });
     await page.reload();
     await ready(page);
     await accessibility(page);
   }
-  await screenshot(page, process.env.LAN_TEST_SCREENSHOT);
+  await screenshot(page, process.env.PORTSIDE_TEST_SCREENSHOT);
   await chatDisclosure(page);
   await setup(page);
   await copyContext(page);
@@ -267,13 +270,13 @@ try {
     await page.getByRole("button", { name: "立即导入" }).click();
     await page.locator("#inbox-message").waitFor();
   }
-  if (process.env.LAN_TEST_HARNESS === "1") await chat(page);
+  if (process.env.PORTSIDE_TEST_HARNESS === "1") await chat(page);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-  if (process.env.LAN_TEST_ONBOARD_REGISTRY) await onboardFolder(page, process.env.LAN_TEST_ONBOARD_REGISTRY);
-  if (process.env.LAN_TEST_SECOND_REGISTRY) await switchProjects(page, process.env.LAN_TEST_SECOND_REGISTRY);
+  if (process.env.PORTSIDE_TEST_ONBOARD_REGISTRY) await onboardFolder(page, process.env.PORTSIDE_TEST_ONBOARD_REGISTRY);
+  if (process.env.PORTSIDE_TEST_SECOND_REGISTRY) await switchProjects(page, process.env.PORTSIDE_TEST_SECOND_REGISTRY);
   assert.deepEqual(errors, []);
   console.log("Electron project, live Studio SSH/Git, inbox action and settings verified"
-    + (process.env.LAN_TEST_HARNESS === "1" ? ", with a real DeepSeek turn." : "."));
+    + (process.env.PORTSIDE_TEST_HARNESS === "1" ? ", with a real DeepSeek turn." : "."));
 } finally {
   await application.close();
 }

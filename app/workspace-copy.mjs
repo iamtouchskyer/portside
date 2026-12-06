@@ -3,8 +3,10 @@ import { lstat, mkdir, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-export const workspacesDirectory = join(homedir(), "LAN-Workspaces");
-const inboxDirectory = join(homedir(), "LAN-Inbox");
+export const workspacesDirectory = join(homedir(), "Portside-Workspaces");
+export const legacyWorkspacesDirectory = join(homedir(), "LAN-Workspaces");
+const inboxDirectory = join(homedir(), "Portside-Inbox");
+const legacyInboxDirectory = join(homedir(), "LAN-Inbox");
 
 async function canonical(path) {
   try {
@@ -24,7 +26,7 @@ function contains(folder, path) {
 
 function protectedInboxes(inboxes) {
   const configured = Object.values(inboxes ?? {}).map(item => item.path).filter(value => typeof value === "string" && isAbsolute(value));
-  return Promise.all([inboxDirectory, ...configured].map(canonical));
+  return Promise.all([inboxDirectory, legacyInboxDirectory, ...configured].map(canonical));
 }
 
 export async function validateWorkspaceDirectory(value, inboxes, createDefault = false) {

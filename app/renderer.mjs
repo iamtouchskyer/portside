@@ -6,9 +6,9 @@ import { startLaunch } from "./startup.mjs";
 import { ipcMessage, t } from "./locale.mjs";
 import { setMessage, setText as set } from "./view-text.mjs";
 
-const api = window.lan;
+const api = window.portside;
 const $ = id => document.getElementById(id);
-const state = { projects: [], selected: null, connected: false, harness: false, serial: 0 };
+const state = { projects: [], selected: null, connected: false, harness: false, serial: 0, stale: false };
 let toastTimer;
 const chat = createChat(api, notice);
 const syncPanel = new SyncPanel(api, id => refresh(false, id), () => state.selected?.id, notice);
@@ -25,7 +25,7 @@ function notice(message) {
 
 function connection(status, address) {
   $("connection-dot").dataset.state = status;
-  setMessage("connection-label", { online: "connected", offline: "disconnected", loading: "connecting", unconfigured: "unconfigured" }[status]);
+  setMessage("connection-label", { online: "connected", offline: "disconnected", stale: "staleProjects", loading: "connecting", unconfigured: "unconfigured" }[status]);
   if (address) set("server-address", address);
 }
 
@@ -131,6 +131,7 @@ function select(project) {
 
 function connected(result, quiet = false, focus = null) {
   state.connected = Boolean(result.server);
+  state.stale = false;
   state.harness = result.harness;
   connection(state.connected ? "online" : "unconfigured", result.server?.ssh || "—");
   $("share-open").disabled = !state.connected;
@@ -168,11 +169,17 @@ async function refresh(quiet = false, focus = null) {
   try {
     connected(await api.list(), quiet, focus);
   } catch (error) {
+    const wasStale = state.stale;
     state.connected = false;
+    state.stale = state.projects.length > 0;
     $("share-open").disabled = true;
     $("machine-status").hidden = true;
-    connection("offline");
-    if (quiet && state.selected) return;
+    connection(state.stale ? "stale" : "offline");
+    if (state.selected && state.projects.length) {
+      setMessage("empty-message", "showStaleProjects");
+      if (!wasStale) notice(ipcMessage(error));
+      return;
+    }
     state.selected = null;
     state.projects = [];
     projectNav();

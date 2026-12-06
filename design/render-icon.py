@@ -135,7 +135,7 @@ scene.render.resolution_percentage = 100
 scene.render.image_settings.file_format = "PNG"
 scene.render.image_settings.color_mode = "RGBA"
 scene.view_settings.view_transform = "AgX"
-scene.render.filepath = "//LAN Projects icon.png"
+scene.render.filepath = "//Portside icon.png"
 
 for screen in bpy.data.screens:
     for area in screen.areas:
@@ -144,6 +144,6 @@ for screen in bpy.data.screens:
             space.region_3d.view_perspective = "CAMERA"
             space.shading.color_type = "MATERIAL"
 bpy.context.preferences.filepaths.save_version = 0
-target = output / "design" / "LAN Projects icon.blend"
+target = output / "design" / "Portside icon.blend"
 bpy.ops.wm.save_as_mainfile(filepath=str(target))
 bpy.ops.render.render(write_still=True)

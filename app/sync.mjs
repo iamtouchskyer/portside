@@ -118,7 +118,7 @@ async function publishFolder(server, id, title, source, links) {
     const modes = await git(snapshot, ["ls-files", "--format=%(objectmode)"]);
     if (modes.split("\n").includes("160000")) throw new Error(t("separateRepos"));
     await git(snapshot, [
-      "-c", "user.name=Portside", "-c", "user.email=lan-projects@localhost",
+      "-c", "user.name=Portside", "-c", "user.email=portside@localhost",
       "-c", "core.hooksPath=/dev/null", "commit", "--no-gpg-sign", "--allow-empty", "-m", "Import local folder",
     ], false, 240_000);
     const commit = await git(snapshot, ["rev-parse", "HEAD"]);
@@ -149,11 +149,36 @@ export class Sync {
     return JSON.stringify([server.ssh, server.registry, id]);
   }
 
+  async linkedPath(server, project) {
+    const links = await this.links();
+    const current = this.key(server, project.id);
+    if (links[current]) return { path: links[current], changed: false };
+    const url = origin(project, server);
+    let candidate = "";
+    for (const [key, path] of Object.entries(links)) {
+      try {
+        const [, , id] = JSON.parse(key);
+        if (id !== project.id) continue;
+        await lstat(join(path, ".git"));
+        const existing = await git(path, ["remote", "get-url", "origin"]).catch(() => "");
+        if (existing === url || existing.replace(/^ssh:\/\/[^/]+/, "") === new URL(url).pathname) candidate = path;
+      } catch {}
+    }
+    return { path: candidate, changed: Boolean(candidate) };
+  }
+
   async local(server, project) {
-    const path = (await this.links())[this.key(server, project.id)];
+    const association = await this.linkedPath(server, project);
+    let path = association.path;
     if (!path) return;
-    try { await lstat(join(path, ".git")); return path; }
-    catch (error) { if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error; }
+    try {
+      await lstat(join(path, ".git"));
+    } catch (error) {
+      if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+      return;
+    }
+    if (association.changed) await this.remember(server, project, path);
+    return path;
   }
 
   remember(server, project, folder) {
@@ -263,7 +288,7 @@ export class Sync {
     });
   }
 
-  share(folder, id, label, expected, fields) {
+  share(folder, id, label, expected, fields, allowDirty = false) {
     return this.operation(id, async () => {
       if (!projectID.test(id) || id.length > 60 || typeof label !== "string" || !label.trim() || label.length > 80) {
         throw new Error(t("invalidProjectId"));
@@ -271,14 +296,29 @@ export class Sync {
       const { server } = await this.projects.config();
       const links = projectLinkFields(fields);
       const source = await inspectFolder(folder);
+      if (source.dirty && !allowDirty) throw new Error(t("dirtyImportRequired"));
       if (source.commit !== expected) throw new Error(t("sourceChanged"));
       await registrySnapshot(server, id);
       const title = label.trim();
       const commit = source.commit
         ? await publishBranch(server, id, title, source, links)
         : await publishFolder(server, id, title, source, links);
-      if (source.commit) await this.remember(server, { id }, source.path);
-      return { id, commit };
+      if (source.commit) {
+        await this.remember(server, { id }, source.path);
+        return { id, commit, localCheckout: source.path };
+      }
+      try {
+        const { workspaceDirectory, profile } = await this.projects.config();
+        await this.projects.load();
+        const project = this.projects.get(id);
+        const localCheckout = await copyWorkspace(
+          workspaceDirectory, project, profile.inboxes, origin(project, server), git,
+        );
+        await this.remember(server, project, localCheckout);
+        return { id, commit, localCheckout };
+      } catch (error) {
+        return { id, commit, localCheckout: "", localCheckoutError: error.message };
+      }
     });
   }
 }

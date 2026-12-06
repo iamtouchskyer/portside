@@ -9,12 +9,13 @@ import sys
 import tomllib
 from pathlib import Path
 
-from lan_files import project_id, real_directory
+from portside_files import project_id, real_directory
 
 
-LABEL = "local.lan-project-import"
-CONFIG = Path.home() / ".config/lan-project/config.toml"
-RUNTIME = Path.home() / ".local/share/lan-project"
+LABEL = "local.portside-import"
+CONFIG = Path.home() / ".config/portside/config.toml"
+LEGACY_CONFIG = Path.home() / ".config/lan-project/config.toml"
+RUNTIME = Path.home() / ".local/share/portside"
 
 
 def configure(args, inbox):
@@ -27,7 +28,7 @@ def configure(args, inbox):
             raise ValueError(f"{config} already points to a different LAN host.")
     else:
         original = "[server]\n" + "".join(f"{key} = {json.dumps(value)}\n" for key, value in server.items())
-        current = {}
+        current = {"server": server}
     new = {"path": str(inbox), "reclaim": args.reclaim}
     existing = current.get("inboxes", {}).get(args.project)
     if existing is not None:
@@ -61,7 +62,7 @@ def install_launch_agent(config_path):
         subprocess.run(["launchctl", "bootout", f"{domain}/{label}"], capture_output=True)
     config = {
         "Label": label,
-        "ProgramArguments": [sys.executable, "-B", str(RUNTIME / "lan_import.py"), "run", "--config", str(config_path)],
+        "ProgramArguments": [sys.executable, "-B", str(RUNTIME / "portside_import.py"), "run", "--config", str(config_path)],
         "RunAtLoad": True,
         "StartInterval": 20,
         "EnvironmentVariables": {"PATH": "/usr/sbin:/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin"},
@@ -85,22 +86,26 @@ def main():
     args = parser.parse_args()
     args.config = args.config.expanduser().absolute()
     if args.launch_agent and sys.platform != "darwin":
-        parser.error("--launch-agent requires macOS; use lan_import.py watch on Linux.")
+        parser.error("--launch-agent requires macOS; use portside_import.py watch on Linux.")
     if args.reclaim and not shutil.which("lsof"):
         parser.error("lsof is required for reclaim mode.")
     if not Path(args.registry).is_absolute():
         parser.error("--registry must be an absolute server path.")
-    inbox = (args.inbox or Path.home() / "LAN-Inbox" / args.project).expanduser().absolute()
+    inbox = (args.inbox or Path.home() / "Portside-Inbox" / args.project).expanduser().absolute()
     RUNTIME.mkdir(parents=True, mode=0o700, exist_ok=True)
     inbox.parent.mkdir(parents=True, exist_ok=True)
     real_directory(inbox, create=True)
+    if args.config == CONFIG and LEGACY_CONFIG.exists() and not CONFIG.exists():
+        CONFIG.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        shutil.copyfile(LEGACY_CONFIG, CONFIG)
+        CONFIG.chmod(0o600)
     configure(args, inbox)
-    for name in ("lan_files.py", "lan_import.py"):
+    for name in ("portside_files.py", "portside_import.py"):
         shutil.copyfile(Path(__file__).with_name(name), RUNTIME / name)
     if args.launch_agent:
         install_launch_agent(args.config)
     print(f"Inbox: {inbox}")
-    print(f"Client: {RUNTIME / 'lan_import.py'}")
+    print(f"Client: {RUNTIME / 'portside_import.py'}")
 
 
 if __name__ == "__main__":

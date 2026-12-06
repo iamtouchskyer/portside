@@ -6,20 +6,23 @@ import { _electron } from "playwright";
 import { themes } from "../app/themes.mjs";
 import { executablePath } from "./app-binary.mjs";
 
+const testEnvironment = { ...process.env };
+delete testEnvironment.ELECTRON_RUN_AS_NODE;
+
 async function verifyIntro(page) {
   const startup = page.locator("#startup");
   await startup.waitFor({ state: "visible" });
   assert.equal(await page.title(), "Portside");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "midnight-galaxy");
   assert.equal(await page.locator(".shell").evaluate(shell => shell.inert), true);
-  if (process.env.LAN_TEST_STARTUP_SCREENSHOT) {
+  if (process.env.PORTSIDE_TEST_STARTUP_SCREENSHOT) {
     await startup.evaluate(node => {
       for (const animation of node.getAnimations({ subtree: true })) {
         animation.pause();
         animation.currentTime = 900;
       }
     });
-    await page.screenshot({ path: process.env.LAN_TEST_STARTUP_SCREENSHOT });
+    await page.screenshot({ path: process.env.PORTSIDE_TEST_STARTUP_SCREENSHOT });
     await startup.evaluate(node => {
       for (const animation of node.getAnimations({ subtree: true })) animation.play();
     });
@@ -47,7 +50,7 @@ try {
   application = await _electron.launch({
     executablePath,
     args: ["--verify-window", `--user-data-dir=${profile}`],
-    env: { ...process.env, HOME: scratch },
+    env: { ...testEnvironment, HOME: scratch },
   });
   const page = await application.firstWindow();
   assert.equal(await application.evaluate(({ app }) => app.getName()), "Portside");

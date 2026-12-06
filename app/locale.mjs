@@ -13,5 +13,5 @@ export function t(key, values = {}) {
 }
 
 export function ipcMessage(error) {
-  return error.message.replace(/^Error invoking remote method 'lan:[^']+': Error: /, "");
+  return error.message.replace(/^Error invoking remote method 'portside:[^']+': Error: /, "");
 }

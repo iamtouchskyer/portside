@@ -24,7 +24,7 @@ async function initialize(connection, ended) {
     await Promise.race([
       connection.initialize({
         protocolVersion: PROTOCOL_VERSION, clientCapabilities: {},
-        clientInfo: { name: "lan-projects", version: "0.1.0" },
+        clientInfo: { name: "portside", version: "0.1.0" },
       }),
       ended,
       new Promise((_, reject) => {

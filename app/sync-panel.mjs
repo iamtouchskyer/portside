@@ -87,6 +87,8 @@ export class SyncPanel {
     $("share-message").hidden = true;
     $("share-submit").disabled = true;
     $("share-source").hidden = true;
+    $("share-dirty").checked = false;
+    $("share-dirty-option").hidden = true;
     setMessage("share-mode", "importHelp");
     try {
       const chosen = await this.api.shareChoose();
@@ -99,12 +101,13 @@ export class SyncPanel {
       else set("share-version", `${branch} · ${commit}`);
       set("share-path", chosen.path);
       $("share-source").hidden = false;
-      setMessage("share-mode", commit ? "importHistory" : "importSnapshot");
+      $("share-dirty-option").hidden = !chosen.dirty;
+      setMessage("share-mode", chosen.dirty ? "importDirty" : commit ? "importHistory" : "importSnapshot");
       const name = chosen.path.split("/").at(-1).slice(0, 80);
       $("share-title").value = name;
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60).replace(/^-|-$/g, "");
       $("share-id").value = slug || "project-" + crypto.randomUUID().slice(0, 8);
-      $("share-submit").disabled = false;
+      $("share-submit").disabled = Boolean(chosen.dirty);
     } catch (error) {
       this.shareError(ipcMessage(error));
     }
@@ -118,14 +121,21 @@ export class SyncPanel {
   async publish(event) {
     event.preventDefault();
     if (!this.source) return;
+    if (this.source.dirty && !$("share-dirty").checked) {
+      this.shareError(t("dirtyImportRequired"));
+      return;
+    }
     for (const id of ["share-submit", "share-choose", "share-close"]) $(id).disabled = true;
     this.sharing = true;
     this.shareError(t(this.source.commit ? "importingHistory" : "importingSnapshot"));
     try {
       const result = await this.api.sharePublish(
         $("share-id").value.trim(), $("share-title").value.trim(), readProjectLinks("share"),
+        this.source.dirty && $("share-dirty").checked,
       );
-      this.notify(t("projectImported", { commit: result.commit.slice(0, 7) }));
+      this.notify(t(result.localCheckoutError ? "projectImportedNoCheckout" : "projectImported", {
+        commit: result.commit.slice(0, 7), localCheckout: result.localCheckout,
+      }));
       $("share").close();
       await this.refresh(result.id);
     } catch (error) {
@@ -148,6 +158,8 @@ export class SyncPanel {
       $("share-form").reset();
       $("share-links").open = false;
       $("share-source").hidden = true;
+      $("share-dirty").checked = false;
+      $("share-dirty-option").hidden = true;
       setMessage("share-mode", "importHelp");
       $("share-submit").disabled = true;
       $("share-message").hidden = true;
@@ -165,6 +177,9 @@ export class SyncPanel {
     $("share-close").addEventListener("click", () => $("share").close());
     $("share").addEventListener("cancel", event => { if (this.sharing) event.preventDefault(); });
     $("share-choose").addEventListener("click", () => this.choose());
+    $("share-dirty").addEventListener("change", event => {
+      if (this.source?.dirty) $("share-submit").disabled = !event.currentTarget.checked;
+    });
     $("share-form").addEventListener("submit", event => this.publish(event));
   }
 }

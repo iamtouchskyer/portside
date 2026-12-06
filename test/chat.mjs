@@ -8,7 +8,10 @@ import { quote } from "../app/process.mjs";
 import { Projects } from "../app/projects.mjs";
 import { executablePath } from "./app-binary.mjs";
 
-const scratch = await mkdtemp(join(tmpdir(), "lan-chat-check-"));
+const testEnvironment = { ...process.env };
+delete testEnvironment.ELECTRON_RUN_AS_NODE;
+
+const scratch = await mkdtemp(join(tmpdir(), "portside-chat-check-"));
 const profile = join(scratch, "profile");
 const gate = name => writeFile(join(scratch, name), "");
 const connection = await new Projects("/dev/null", "").load();
@@ -24,7 +27,7 @@ async function start() {
   app = await _electron.launch({
     executablePath,
     args: ["--verify-window", "--user-data-dir=" + profile],
-    env: { ...process.env, LAN_TEST_CHAT_CONTROL: scratch },
+    env: { ...testEnvironment, PORTSIDE_TEST_CHAT_CONTROL: scratch },
   });
   const page = await app.firstWindow();
   await page.getByText("局域网已连接", { exact: true }).waitFor();
@@ -47,9 +50,9 @@ async function checkTools(page) {
   assert.equal(await page.locator(".message").count(), 2);
   assert.equal(await turn.locator("details").getAttribute("open"), null);
   assert.equal(await turn.locator(".turn-tool-list").isVisible(), false);
-  if (process.env.LAN_TEST_CHAT_STREAM_SCREENSHOT) {
-    await mkdir(dirname(process.env.LAN_TEST_CHAT_STREAM_SCREENSHOT), { recursive: true });
-    await page.screenshot({ path: process.env.LAN_TEST_CHAT_STREAM_SCREENSHOT });
+  if (process.env.PORTSIDE_TEST_CHAT_STREAM_SCREENSHOT) {
+    await mkdir(dirname(process.env.PORTSIDE_TEST_CHAT_STREAM_SCREENSHOT), { recursive: true });
+    await page.screenshot({ path: process.env.PORTSIDE_TEST_CHAT_STREAM_SCREENSHOT });
   }
   await summary.press("Enter");
   await turn.locator(".turn-tool-list").waitFor();

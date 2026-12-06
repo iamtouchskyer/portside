@@ -1,4 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell } from "electron";
+import { constants } from "node:fs";
+import { copyFile, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Projects, projectLinkFields } from "./projects.mjs";
@@ -11,9 +13,10 @@ import { themes } from "./themes.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vendor = join(here, "../vendor");
-if (!app.commandLine.hasSwitch("user-data-dir")) {
-  app.setPath("userData", join(app.getPath("appData"), "LAN Projects"));
-}
+const appData = app.getPath("appData");
+const useDefaultData = !app.commandLine.hasSwitch("user-data-dir");
+const legacyData = join(appData, "LAN Projects");
+if (useDefaultData) app.setPath("userData", join(appData, "Portside"));
 let window;
 let harness;
 let appearance;
@@ -22,6 +25,18 @@ let registryWork = Promise.resolve();
 function updateRegistry(operation) {
   registryWork = registryWork.catch(() => {}).then(operation);
   return registryWork;
+}
+
+async function migrateLegacyData(data) {
+  if (!useDefaultData || data === legacyData) return;
+  await mkdir(data, { recursive: true, mode: 0o700 });
+  for (const name of ["appearance.json", "connection.json", "workspace-links.json"]) {
+    try {
+      await copyFile(join(legacyData, name), join(data, name), constants.COPYFILE_EXCL);
+    } catch (error) {
+      if (!["ENOENT", "EEXIST"].includes(error.code)) throw error;
+    }
+  }
 }
 
 async function openFolder(path) {
@@ -48,7 +63,7 @@ function makeHarness(projects, data) {
     root: join(data, "harness"),
     patch: join(vendor, "harness.patch.yml"),
     emit: event => {
-      if (window && !window.isDestroyed()) window.webContents.send("lan:harness", event);
+      if (window && !window.isDestroyed()) window.webContents.send("portside:harness", event);
     },
     approve: async ({ project, title, input }) => {
       if (!window || window.isDestroyed()) return false;
@@ -106,7 +121,7 @@ function registerActions(projects, sync) {
 
 function registerIPC(actions) {
   for (const [action, call] of Object.entries(actions)) {
-    ipcMain.handle("lan:" + action, async (event, ...args) => {
+    ipcMain.handle("portside:" + action, async (event, ...args) => {
       if (event.sender !== window?.webContents || event.senderFrame !== window.webContents.mainFrame) {
         throw new Error("Unrecognized desktop client.");
       }
@@ -146,9 +161,9 @@ function syncActions(projects, sync) {
       selectedShare = await inspectFolder(selection.filePaths[0]);
       return selectedShare;
     },
-    "share:publish": (id, title, links) => {
+    "share:publish": (id, title, links, allowDirty) => {
       if (!selectedShare) throw new Error(t("selectFolderFirst"));
-      return sync.share(selectedShare.path, id, title, selectedShare.commit, links);
+      return sync.share(selectedShare.path, id, title, selectedShare.commit, links, allowDirty === true);
     },
   };
 }
@@ -178,13 +193,14 @@ function createWindow() {
 
 app.whenReady().then(async () => {
   const data = app.getPath("userData");
+  await migrateLegacyData(data);
   appearance = await appearanceStore(join(data, "appearance.json"), value => {
     setLanguage(value.language);
     const theme = themes[value.theme];
     nativeTheme.themeSource = theme.scheme;
     window?.setBackgroundColor(theme.canvas);
   });
-  const projects = new Projects(join(data, "connection.json"), join(vendor, "lan-project/scripts"));
+  const projects = new Projects(join(data, "connection.json"), join(vendor, "portside/scripts"));
   harness = makeHarness(projects, data);
   registerActions(projects, new Sync(projects, join(data, "workspace-links.json")));
   createWindow();

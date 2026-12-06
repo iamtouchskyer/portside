@@ -8,10 +8,16 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from lan_files import (
-    BLOCK_SIZE, atomic_json, fingerprint, inbox_name, open_regular,
-    project_id, real_directory, sha256, sync_directory,
-)
+try:
+    from portside_files import (
+        BLOCK_SIZE, atomic_json, fingerprint, inbox_name, open_regular,
+        project_id, real_directory, sha256, sync_directory,
+    )
+except ModuleNotFoundError:
+    from lan_files import (
+        BLOCK_SIZE, atomic_json, fingerprint, inbox_name, open_regular,
+        project_id, real_directory, sha256, sync_directory,
+    )
 
 
 class Conflict(Exception):

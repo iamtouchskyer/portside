@@ -8,6 +8,12 @@
   "type": "module",
   "scripts": {
     "start": "electron .",
+    "check": "sh scripts/check.sh",
+    "test:fresh": "node test/fresh.mjs",
+    "test:startup": "node test/startup.mjs",
+    "test:appearance": "node test/appearance.mjs",
+    "test:chat": "node test/chat.mjs",
+    "test:live": "node test/live.mjs",
     "package": "sh scripts/package-mac.sh",
     "image": "npm run package && sh scripts/build-image.sh"
   },

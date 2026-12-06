@@ -9,12 +9,15 @@ import { remote } from "../app/projects.mjs";
 import { git } from "../app/sync.mjs";
 import { executablePath } from "./app-binary.mjs";
 
-const registry = process.env.LAN_TEST_WORKFLOW_REGISTRY;
-const ssh = process.env.LAN_TEST_WORKFLOW_SSH;
+const testEnvironment = { ...process.env };
+delete testEnvironment.ELECTRON_RUN_AS_NODE;
+
+const registry = process.env.PORTSIDE_TEST_WORKFLOW_REGISTRY;
+const ssh = process.env.PORTSIDE_TEST_WORKFLOW_SSH;
 assert(ssh && registry && dirname(registry).includes("/.workflow-verify-"));
 const studio = { ssh, registry };
 const remoteRoot = dirname(registry);
-const local = await mkdtemp(join(tmpdir(), "lan-workflows-"));
+const local = await mkdtemp(join(tmpdir(), "portside-workflows-"));
 const clients = [];
 const projectId = "audit-project";
 const root = join(remoteRoot, projectId);
@@ -25,7 +28,7 @@ function button(client, name) {
 
 async function openClient(name) {
   const home = join(local, name, "home");
-  const config = join(home, ".config/lan-project");
+  const config = join(home, ".config/portside");
   await mkdir(config, { recursive: true });
   const missing = join(remoteRoot, "missing.toml");
   await writeFile(join(config, "config.toml"), `[server]\nssh = "${ssh}"\nregistry = "${missing}"\n`);
@@ -33,7 +36,7 @@ async function openClient(name) {
   const app = await _electron.launch({
     args: ["--verify-window", "--user-data-dir=" + profile],
     executablePath,
-    env: { ...process.env, HOME: home },
+    env: { ...testEnvironment, HOME: home },
   });
   const client = { app, home, profile, page: await app.firstWindow(), errors: [] };
   clients.push(client);
@@ -71,7 +74,7 @@ async function importProject(client, folder, id, label) {
   await client.page.locator("#commit").filter({ hasText: /^[0-9a-f]{7,}$/ }).waitFor();
 }
 
-async function clone(client, parent, defaultPath = join(client.home, "LAN-Workspaces")) {
+async function clone(client, parent, defaultPath = join(client.home, "Portside-Workspaces")) {
   await mkdir(parent);
   await pick(client, parent);
   await button(client, "同步到本机").click();
@@ -85,8 +88,8 @@ async function configureWorkspace(client) {
   await mkdir(directory);
   await button(client, "连接设置").click();
   const field = client.page.getByLabel("本机工作副本目录");
-  assert.equal(await field.inputValue(), join(client.home, "LAN-Workspaces"));
-  await field.fill(join(client.home, "LAN-Inbox"));
+  assert.equal(await field.inputValue(), join(client.home, "Portside-Workspaces"));
+  await field.fill(join(client.home, "Portside-Inbox"));
   await button(client, "连接并保存").click();
   await client.page.getByText("工作副本目录位于资料收件箱内。请选择其他本机文件夹。", { exact: true }).waitFor();
   await pick(client, directory);
@@ -102,7 +105,7 @@ async function configureWorkspace(client) {
 }
 
 async function inboxCopy(client, defaultPath) {
-  const inbox = join(client.home, "LAN-Inbox");
+  const inbox = join(client.home, "Portside-Inbox");
   const destination = join(inbox, projectId);
   await mkdir(destination, { recursive: true });
   const file = join(destination, "lecture.txt");
@@ -119,7 +122,7 @@ async function inboxCopy(client, defaultPath) {
 async function commit(path, contents) {
   await writeFile(join(path, "README.md"), contents);
   await git(path, ["add", "README.md"]);
-  await git(path, ["-c", "user.name=LAN Audit", "-c", "user.email=lan-audit@localhost", "commit", "-m", "Audit update"]);
+  await git(path, ["-c", "user.name=Portside Audit", "-c", "user.email=portside-audit@localhost", "commit", "-m", "Audit update"]);
   return git(path, ["rev-parse", "--short", "HEAD"]);
 }
 
@@ -130,6 +133,11 @@ async function gitWorkflow(a, b) {
   await writeFile(join(plain, "README.md"), "plain folder contents\n");
   await importProject(a, plain, projectId, "Audit project");
   assert.deepEqual(await readdir(plain), ["README.md"]);
+  await a.page.locator("#sync-state").filter({ hasText: "已同步" }).waitFor();
+  await a.page.locator("#sync-path").filter({ hasText: join(defaultPath, projectId) }).waitFor();
+  await rm(join(defaultPath, projectId), { recursive: true, force: true });
+  await button(a, "刷新").click();
+  await button(a, "同步到本机").waitFor();
   await button(b, "Audit project").waitFor({ timeout: 30000 });
   await button(b, "Audit project").click();
   await inboxCopy(a, defaultPath);
@@ -163,8 +171,18 @@ async function committedProject(client) {
   await commit(path, "first committed state\n");
   const revision = await commit(path, "second committed state\n");
   await writeFile(join(path, "README.md"), "uncommitted local version\n");
-  await importProject(client, path, "audit-existing", "Audit existing project");
-  assert.equal(await client.page.locator("#commit").textContent(), revision);
+  await pick(client, path);
+  await button(client, "导入本机文件夹").click();
+  await button(client, "选择文件夹").click();
+  await client.page.locator("#share-source").waitFor();
+  assert.equal(await button(client, "导入到 Studio").isDisabled(), true);
+  await client.page.getByText("这个仓库有未提交修改。请先提交，或明确选择只导入已提交版本。", { exact: true }).waitFor();
+  await client.page.locator("#share-dirty").check();
+  await client.page.locator("#share-id").fill("audit-existing");
+  await client.page.locator("#share-title").fill("Audit existing project");
+  await button(client, "导入到 Studio").click();
+  await client.page.getByRole("heading", { name: "Audit existing project", exact: true }).waitFor({ timeout: 35000 });
+  await client.page.locator("#commit").filter({ hasText: revision }).waitFor();
   assert.equal(await git(path, ["rev-list", "--count", "HEAD"]), "2");
   assert.equal(await readFile(join(path, "README.md"), "utf8"), "uncommitted local version\n");
   assert.equal(await remote(studio, "/bin/cat " + quote(join(remoteRoot, "audit-existing/worktrees/dev/README.md"))), "second committed state\n");
@@ -187,7 +205,7 @@ async function stopScheduled(client) {
     throw error;
   });
   for (const name of names) {
-    assert.match(name, /^local\.lan-project-import\.[a-f0-9]{12}\.plist$/);
+    assert.match(name, /^local\.portside-import\.[a-f0-9]{12}\.plist$/);
     await run("/bin/launchctl", ["bootout", `gui/${process.getuid()}/${name.slice(0, -6)}`]).catch(() => {});
   }
 }
@@ -228,7 +246,7 @@ async function automaticInbox(client, reclaim) {
 async function setAppLanguage(client, language) {
   await client.page.locator("#appearance-open").click();
   await client.page.locator("#app-language").selectOption(language);
-  await client.page.waitForFunction(async value => (await window.lan.appearance()).language === value, language);
+  await client.page.waitForFunction(async value => (await window.portside.appearance()).language === value, language);
   await client.page.locator("#appearance-close").click();
 }
 
@@ -255,12 +273,15 @@ async function connectionRecovery(client) {
   await remote(studio, "/bin/mv " + quote(registry) + " " + quote(holding));
   try {
     await button(client, "刷新").click();
-    await client.page.getByText("连接中断", { exact: true }).waitFor();
+    await client.page.getByText("离线缓存", { exact: true }).waitFor();
+    await button(client, "Audit project").waitFor();
+    await client.page.getByRole("heading", { name: "Audit project", exact: true }).waitFor();
   } finally {
     await remote(studio, "/bin/mv " + quote(holding) + " " + quote(registry));
   }
   await button(client, "刷新").click();
   await button(client, "Audit project").waitFor();
+  await client.page.getByText("局域网已连接", { exact: true }).waitFor();
   await client.page.reload();
   await button(client, "Audit project").waitFor();
   assert.deepEqual(client.errors, []);

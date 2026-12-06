@@ -6,7 +6,10 @@ import { _electron } from "playwright";
 import { themes } from "../app/themes.mjs";
 import { executablePath } from "./app-binary.mjs";
 
-const scratch = await mkdtemp(join(tmpdir(), "lan-appearance-"));
+const testEnvironment = { ...process.env };
+delete testEnvironment.ELECTRON_RUN_AS_NODE;
+
+const scratch = await mkdtemp(join(tmpdir(), "portside-appearance-"));
 const home = join(scratch, "home");
 let application;
 
@@ -14,14 +17,14 @@ async function launch() {
   application = await _electron.launch({
     executablePath,
     args: ["--verify-window", "--user-data-dir=" + join(scratch, "profile")],
-    env: { ...process.env, HOME: home },
+    env: { ...testEnvironment, HOME: home },
   });
   return application.firstWindow();
 }
 
 async function persisted(page, theme, language) {
   await page.waitForFunction(async ({ theme, language }) => {
-    const saved = await window.lan.appearance();
+    const saved = await window.portside.appearance();
     return saved.theme === theme && saved.language === language;
   }, { theme, language });
 }
@@ -69,8 +72,8 @@ async function verifyThemes(page) {
     await checkContrast(page);
   }
   assert.equal(canvases.size, 6);
-  if (process.env.LAN_TEST_APPEARANCE_SCREENSHOT) {
-    await page.screenshot({ path: process.env.LAN_TEST_APPEARANCE_SCREENSHOT });
+  if (process.env.PORTSIDE_TEST_APPEARANCE_SCREENSHOT) {
+    await page.screenshot({ path: process.env.PORTSIDE_TEST_APPEARANCE_SCREENSHOT });
   }
   await page.locator("#appearance-close").click();
   await page.getByText("Not configured", { exact: true }).waitFor();

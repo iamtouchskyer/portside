@@ -1,14 +1,25 @@
 import { t } from "./locale.mjs";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, posix } from "node:path";
 import { parse } from "smol-toml";
 import { executable, quote, run } from "./process.mjs";
-import { validateWorkspaceDirectory, workspacesDirectory } from "./workspace-copy.mjs";
+import { legacyWorkspacesDirectory, validateWorkspaceDirectory, workspacesDirectory } from "./workspace-copy.mjs";
 
 const home = homedir();
-const profileFile = join(home, ".config/lan-project/config.toml");
+const profileFile = join(home, ".config/portside/config.toml");
+const legacyProfileFile = join(home, ".config/lan-project/config.toml");
+
+async function existingWorkspaceDirectory() {
+  try {
+    await stat(legacyWorkspacesDirectory);
+    return legacyWorkspacesDirectory;
+  } catch (error) {
+    if (error.code === "ENOENT") return "";
+    throw error;
+  }
+}
 
 function verifyServer(server) {
   if (!/^[\w.][\w.@-]*$/.test(server.ssh ?? "") ||
@@ -36,11 +47,18 @@ export function remote(server, command, options) {
 
 export async function localProfile() {
   const body = await optionalRead(profileFile);
-  return body ? parse(body) : {};
+  if (body) return parse(body);
+  const legacy = await optionalRead(legacyProfileFile);
+  if (!legacy) return {};
+  await mkdir(dirname(profileFile), { recursive: true, mode: 0o700 });
+  await writeFile(profileFile, legacy, { mode: 0o600, flag: "wx" }).catch(error => {
+    if (error.code !== "EEXIST") throw error;
+  });
+  return parse(legacy);
 }
 
 async function inboxSettings(server, file, primary) {
-  const standard = join(home, "LAN-Inbox");
+  const standard = join(home, "Portside-Inbox");
   if (!server || !primary.server || (server.ssh === primary.server.ssh && server.registry === primary.server.registry)) {
     return { profile: primary, inboxConfig: profileFile, inboxRoot: standard };
   }
@@ -163,7 +181,9 @@ export class Projects {
     return {
       server,
       dsh: preferences.dsh || "",
-      workspaceDirectory: preferences.workspaceDirectory || workspacesDirectory,
+      workspaceDirectory: preferences.workspaceDirectory
+        || await existingWorkspaceDirectory()
+        || workspacesDirectory,
       ...await inboxSettings(server, this.file, primary),
     };
   }
@@ -221,7 +241,10 @@ export class Projects {
     const [summary, root, ...records] = (await remote(server, status)).split("\0");
     const [branch, commit, commitDate, commitSubject, dirty, media] = summary.split("\n");
     const inbox = this.inbox(id, server, profile);
-    const count = inbox ? await this.runImporter("pending", id, inboxConfig).then(Number).catch(() => null) : 0;
+    const count = inbox ? await this.runImporter("pending", id, inboxConfig)
+      .then(output => Number(output.trim().split(/\s/)[0]))
+      .then(value => Number.isSafeInteger(value) && value >= 0 ? value : null)
+      .catch(() => null) : 0;
     return {
       branch: branch || "Detached HEAD", commit, commitDate, commitSubject, changes: Number(dirty),
       media: Number(media), inbox: inbox?.path || "", pending: count, reclaim: !!inbox?.reclaim,
@@ -243,7 +266,7 @@ export class Projects {
 
   async runImporter(action, id, config) {
     const python = await pythonForImporter();
-    const args = ["-B", join(this.scripts, "lan_import.py"), action, id, "--config", config];
+    const args = ["-B", join(this.scripts, "portside_import.py"), action, id, "--config", config];
     try {
       return (await run(python, args, { timeout: action === "pending" ? 8000 : 4 * 60 * 60 * 1000 })).trim();
     } catch (error) {
