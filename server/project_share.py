@@ -134,6 +134,13 @@ def finish(root, registry, folder, data):
         vacant(root, record["id"])
         install(registry, raw, repo, project, folder, source, record)
     shutil.rmtree(folder, ignore_errors=True)
+    # Install post-receive hook and auto-publish static site if present (best-effort).
+    try:
+        import publish_site
+        publish_site.install_post_receive_hook(repo, root, record["id"], registry.name)
+        publish_site.publish(root, record["id"], registry_name=registry.name, do_pull=False)
+    except Exception:
+        pass
     return {"status": "registered", "commit": commit}
 
 

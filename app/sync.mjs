@@ -254,12 +254,15 @@ export class Sync {
       const project = this.projects.get(id);
       const repo = decodeURIComponent(new URL(origin(project, server)).pathname);
       const branch = quote(project.defaultBranch);
+      const publishScript = posix.join(posix.dirname(server.registry), "scripts/publish_site.py");
+      const registryName = posix.basename(server.registry);
       const command = [
         "set -e",
         `cd ${quote(project.workspace)}`,
         `test "$(git branch --show-current)" = ${branch} || { echo ${quote(t("studioBranchMismatch"))} >&2; exit 1; }`,
         `test -z "$(git status --porcelain)" || { echo ${quote(t("studioDirty"))} >&2; exit 1; }`,
         `git pull --ff-only -- ${quote(repo)} ${branch}`,
+        `if [ -f ${quote(publishScript)} ]; then /usr/bin/python3 -B ${quote(publishScript)} ${quote(project.id)} --registry ${quote(registryName)} --no-pull >/dev/null 2>&1 || true; fi`,
       ].join("\n");
       return remote(server, command, { timeout: 240_000 });
     });
