@@ -3,9 +3,9 @@ import { lstat, mkdir, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-export const workspacesDirectory = join(homedir(), "Portside-Workspaces");
+export const workspacesDirectory = join(homedir(), "Portside");
 export const legacyWorkspacesDirectory = join(homedir(), "LAN-Workspaces");
-const inboxDirectory = join(homedir(), "Portside-Inbox");
+const inboxDirectory = join(homedir(), "Portside", ".inbox");
 const legacyInboxDirectory = join(homedir(), "LAN-Inbox");
 
 async function canonical(path) {

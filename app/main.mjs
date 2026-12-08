@@ -145,8 +145,8 @@ function syncActions(projects, sync) {
     "sync:push": id => sync.change(id, "push"),
     "sync:studio": id => sync.updateStudio(id),
     "sync:open": async id => {
-      const { server } = await projects.config();
-      const path = await sync.local(server, projects.get(id));
+      const { server, workspaceDirectory } = await projects.config();
+      const path = await sync.local(server, projects.get(id), workspaceDirectory);
       if (!path) throw new Error(t("checkoutMoved"));
       return openFolder(path);
     },

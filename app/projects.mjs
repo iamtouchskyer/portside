@@ -12,13 +12,15 @@ const profileFile = join(home, ".config/portside/config.toml");
 const legacyProfileFile = join(home, ".config/lan-project/config.toml");
 
 async function existingWorkspaceDirectory() {
-  try {
-    await stat(legacyWorkspacesDirectory);
-    return legacyWorkspacesDirectory;
-  } catch (error) {
-    if (error.code === "ENOENT") return "";
-    throw error;
+  for (const candidate of [workspacesDirectory, legacyWorkspacesDirectory]) {
+    try {
+      await stat(candidate);
+      return candidate;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
   }
+  return "";
 }
 
 function verifyServer(server) {
@@ -58,7 +60,7 @@ export async function localProfile() {
 }
 
 async function inboxSettings(server, file, primary) {
-  const standard = join(home, "Portside-Inbox");
+  const standard = join(workspacesDirectory, ".inbox");
   if (!server || !primary.server || (server.ssh === primary.server.ssh && server.registry === primary.server.registry)) {
     return { profile: primary, inboxConfig: profileFile, inboxRoot: standard };
   }

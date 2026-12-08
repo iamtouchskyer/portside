@@ -91,7 +91,7 @@ def main():
         parser.error("lsof is required for reclaim mode.")
     if not Path(args.registry).is_absolute():
         parser.error("--registry must be an absolute server path.")
-    inbox = (args.inbox or Path.home() / "Portside-Inbox" / args.project).expanduser().absolute()
+    inbox = (args.inbox or Path.home() / "Portside" / ".inbox" / args.project).expanduser().absolute()
     RUNTIME.mkdir(parents=True, mode=0o700, exist_ok=True)
     inbox.parent.mkdir(parents=True, exist_ok=True)
     real_directory(inbox, create=True)

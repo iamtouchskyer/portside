@@ -149,11 +149,12 @@ export class Sync {
     return JSON.stringify([server.ssh, server.registry, id]);
   }
 
-  async linkedPath(server, project) {
+  async linkedPath(server, project, workspaceDirectory = "") {
     const links = await this.links();
     const current = this.key(server, project.id);
     if (links[current]) return { path: links[current], changed: false };
     const url = origin(project, server);
+    const expectedPath = new URL(url).pathname;
     let candidate = "";
     for (const [key, path] of Object.entries(links)) {
       try {
@@ -161,14 +162,22 @@ export class Sync {
         if (id !== project.id) continue;
         await lstat(join(path, ".git"));
         const existing = await git(path, ["remote", "get-url", "origin"]).catch(() => "");
-        if (existing === url || existing.replace(/^ssh:\/\/[^/]+/, "") === new URL(url).pathname) candidate = path;
+        if (existing === url || existing.replace(/^ssh:\/\/[^/]+/, "") === expectedPath) candidate = path;
+      } catch {}
+    }
+    if (!candidate && workspaceDirectory) {
+      const autoPath = join(workspaceDirectory, project.id);
+      try {
+        await lstat(join(autoPath, ".git"));
+        const existing = await git(autoPath, ["remote", "get-url", "origin"]).catch(() => "");
+        if (existing === url || existing.replace(/^ssh:\/\/[^/]+/, "") === expectedPath) candidate = autoPath;
       } catch {}
     }
     return { path: candidate, changed: Boolean(candidate) };
   }
 
-  async local(server, project) {
-    const association = await this.linkedPath(server, project);
+  async local(server, project, workspaceDirectory = "") {
+    const association = await this.linkedPath(server, project, workspaceDirectory);
     let path = association.path;
     if (!path) return;
     try {
@@ -194,9 +203,9 @@ export class Sync {
   }
 
   async describe(id) {
-    const { server } = await this.projects.config();
+    const { server, workspaceDirectory } = await this.projects.config();
     const project = this.projects.get(id);
-    const path = await this.local(server, project);
+    const path = await this.local(server, project, workspaceDirectory);
     if (!path) return { copy: false, available: Boolean(project.origin) };
     const [branch, local, dirty, upstream] = await Promise.all([
       git(path, ["branch", "--show-current"]),
@@ -223,7 +232,7 @@ export class Sync {
     return this.operation(id, async () => {
       const { server, profile, workspaceDirectory } = await this.projects.config();
       const project = this.projects.get(id);
-      if (await this.local(server, project)) throw new Error(t("checkoutExists"));
+      if (await this.local(server, project, workspaceDirectory)) throw new Error(t("checkoutExists"));
       const path = await copyWorkspace(folder ?? workspaceDirectory, project, profile.inboxes, origin(project, server), git);
       await this.remember(server, project, path);
       return path;
@@ -232,9 +241,9 @@ export class Sync {
 
   change(id, action) {
     return this.operation(id, async () => {
-      const { server } = await this.projects.config();
+      const { server, workspaceDirectory } = await this.projects.config();
       const project = this.projects.get(id);
-      const path = await this.local(server, project);
+      const path = await this.local(server, project, workspaceDirectory);
       if (!path) throw new Error(t("checkoutRequired"));
       const branch = await git(path, ["branch", "--show-current"]);
       if (branch !== project.defaultBranch) throw new Error(t("switchBranch", { branch: project.defaultBranch }));
