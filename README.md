@@ -62,7 +62,7 @@ Choose **导入本机文件夹**, select a directory, confirm its display name a
 
 A folder that is already a Git repository must be clean, or you must explicitly confirm **只导入已提交版本** (**Import only committed work**). That choice uploads the current commit while leaving uncommitted files on the Mac.
 
-In **连接设置**, set **本机工作副本目录** to choose where every sync picker opens. Leave it blank to use `~/Portside-Workspaces`. Choosing another folder in a sync picker applies to that operation. The app creates a subfolder named after the project ID or links an existing checkout in that location when its `origin` matches. The media inbox is reserved for incoming materials.
+In **连接设置**, set **本机工作副本目录** to choose where every sync picker opens. Leave it blank to use `~/Portside`. Code checkouts live in `~/Portside/<project-id>` and each project inbox lives beside them in `~/Portside/.inbox/<project-id>`. Choosing another folder in a sync picker applies to that operation. The app creates a subfolder named after the project ID or links an existing checkout in that location when its `origin` matches. The media inbox is reserved for incoming materials.
 
 - A directory with existing Git commits shares the current branch and keeps its original local working copy linked for sync. Commit local changes first to include them.
 - An ordinary folder or a repository with no commits is staged as an initial Git snapshot. The selected folder stays in place. Git ignore rules apply, with defaults for `.DS_Store`, `node_modules`, `.venv`, `__pycache__`, and `.env` files. Environment template files remain eligible. Git tracks files, so empty directories are omitted. Select each repository separately when a folder contains independent Git projects.

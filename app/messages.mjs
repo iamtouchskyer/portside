@@ -209,7 +209,7 @@ export const messages = {
   absoluteDirectory: ["请填写本机目录的绝对路径，或点击选择文件夹。", "Enter an absolute local path or click Choose folder."],
   workspaceInInbox: ["工作副本目录位于资料收件箱内。请选择其他本机文件夹。", "The workspace folder is inside a media inbox. Select another local folder."],
   workspaceUnavailable: ["工作副本目录不可用。请在连接设置中选择可访问的文件夹。", "The workspace folder is unavailable. Select an accessible folder in Connection settings."],
-  overlapInbox: ["这个位置和资料收件箱重叠。请选择 Portside-Workspaces 或其他工作目录。", "This location overlaps a media inbox. Choose Portside-Workspaces or another workspace folder."],
+  overlapInbox: ["这个位置和资料收件箱重叠。请选择 Portside 或其他工作目录。", "This location overlaps a media inbox. Choose Portside or another workspace folder."],
   workspaceOccupied: ["工作副本位置已被占用（{path}）。请选择另一个父文件夹。", "The checkout location is occupied ({path}). Choose another parent folder."],
   harnessTimeout: ["连接 DeepSeek Harness 超时。", "The connection to DeepSeek Harness timed out."],
   installHarness: ["请先在本机安装 DeepSeek Harness，或填写 DSH 的绝对路径。", "Install DeepSeek Harness on this Mac or enter its absolute path."],

@@ -29,7 +29,7 @@ try {
   await page.getByRole("button", { name: "连接设置", exact: true }).click();
   assert.equal(await page.locator("#ssh").inputValue(), "");
   assert.equal(await page.locator("#registry").inputValue(), "");
-  assert.equal(await page.locator("#workspace-directory").inputValue(), join(home, "Portside-Workspaces"));
+  assert.equal(await page.locator("#workspace-directory").inputValue(), join(home, "Portside"));
   console.log("Relocated app opened with a clean profile and offered connection setup.");
 } finally {
   if (application) await application.close();

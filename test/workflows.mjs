@@ -74,7 +74,7 @@ async function importProject(client, folder, id, label) {
   await client.page.locator("#commit").filter({ hasText: /^[0-9a-f]{7,}$/ }).waitFor();
 }
 
-async function clone(client, parent, defaultPath = join(client.home, "Portside-Workspaces")) {
+async function clone(client, parent, defaultPath = join(client.home, "Portside")) {
   await mkdir(parent);
   await pick(client, parent);
   await button(client, "同步到本机").click();
@@ -88,8 +88,8 @@ async function configureWorkspace(client) {
   await mkdir(directory);
   await button(client, "连接设置").click();
   const field = client.page.getByLabel("本机工作副本目录");
-  assert.equal(await field.inputValue(), join(client.home, "Portside-Workspaces"));
-  await field.fill(join(client.home, "Portside-Inbox"));
+  assert.equal(await field.inputValue(), join(client.home, "Portside"));
+  await field.fill(join(client.home, "Portside", ".inbox"));
   await button(client, "连接并保存").click();
   await client.page.getByText("工作副本目录位于资料收件箱内。请选择其他本机文件夹。", { exact: true }).waitFor();
   await pick(client, directory);
@@ -105,7 +105,7 @@ async function configureWorkspace(client) {
 }
 
 async function inboxCopy(client, defaultPath) {
-  const inbox = join(client.home, "Portside-Inbox");
+  const inbox = join(client.home, "Portside", ".inbox");
   const destination = join(inbox, projectId);
   await mkdir(destination, { recursive: true });
   const file = join(destination, "lecture.txt");

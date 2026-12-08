@@ -13,7 +13,7 @@ const initialLinks = { dev_url: "http://studio.local:8765/dev", deploy_url: "", 
 
 async function client(name, connection = server) {
   const config = join(scratch, name + ".json");
-  const workspaceDirectory = join(scratch, "Portside-Workspaces");
+  const workspaceDirectory = join(scratch, "Portside");
   await writeFile(config, JSON.stringify({ server: connection, workspaceDirectory }));
   const projects = new Projects(config, "");
   await projects.load();
@@ -42,7 +42,7 @@ async function verifyFolderImport(firstClient, secondClient) {
   const original = await readdir(folder);
   const created = await firstClient.sync.share(folder, "folder-project", "Folder Project", selection.commit, initialLinks);
   assert.deepEqual(await readdir(folder), original);
-  assert.equal(created.localCheckout, await realpath(join(scratch, "Portside-Workspaces/folder-project")));
+  assert.equal(created.localCheckout, await realpath(join(scratch, "Portside/folder-project")));
   assert.deepEqual(await readdir(created.localCheckout).then(files => files.sort()), [".env.example", ".git", ".gitignore", "pages"]);
   const projects = (await secondClient.projects.load()).projects;
   assert.equal(projects.find(project => project.id === created.id).name, "Folder Project");
@@ -90,7 +90,7 @@ async function verifyCopyDestination(client, id) {
 async function verifyExistingClone(id, checkout, connection, previousLinks) {
   const config = join(scratch, "relink.json");
   const links = join(scratch, "relink-sync.json");
-  await writeFile(config, JSON.stringify({ server: connection, workspaceDirectory: join(scratch, "Portside-Workspaces") }));
+  await writeFile(config, JSON.stringify({ server: connection, workspaceDirectory: join(scratch, "Portside") }));
   await writeFile(links, JSON.stringify(previousLinks));
   const projects = new Projects(config, "");
   await projects.load();

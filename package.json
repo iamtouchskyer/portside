@@ -15,7 +15,8 @@
     "test:chat": "node test/chat.mjs",
     "test:live": "node test/live.mjs",
     "package": "sh scripts/package-mac.sh",
-    "image": "npm run package && sh scripts/build-image.sh"
+    "image": "npm run package && sh scripts/build-image.sh",
+    "test:linked": "node test/linked-path.mjs"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "1.4.0",
