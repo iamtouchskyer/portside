@@ -16,7 +16,8 @@
     "test:live": "node test/live.mjs",
     "package": "sh scripts/package-mac.sh",
     "image": "npm run package && sh scripts/build-image.sh",
-    "test:linked": "node test/linked-path.mjs"
+    "test:linked": "node test/linked-path.mjs",
+    "test:publish": "python3 test/publish_site_test.py"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "1.4.0",
