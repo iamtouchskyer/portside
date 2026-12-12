@@ -8,7 +8,7 @@ The DeepSeek panel uses the installed DeepSeek Harness through ACP. Each project
 
 On an Apple Silicon Mac, open the disk image from [Releases](https://github.com/iamtouchskyer/portside/releases/latest) and drag Portside into Applications. In **连接设置**, enter your SSH target, the absolute path to the project registry on the host, and optionally the path to your `dsh` executable. Portside reads an existing `~/.config/portside/config.toml` when present. On first launch, settings from the earlier LAN Projects installation are copied into the Portside data folder.
 
-On another Mac, authorize that machine's SSH key on the LAN host and verify the host key. Install or sign in to DeepSeek Harness on that machine. The App finds `~/bin/dsh`, `~/.local/bin/dsh`, or a supported system location. An executable elsewhere can be selected by absolute path in Connection Settings. Material imports use Python 3.11 or later. A reclaim-enabled inbox uses `lsof` to check for active writers. Studio stores the private Git origin and shared materials.
+On another Mac, authorize that machine's SSH key on the LAN host and verify the host key. Install or sign in to DeepSeek Harness on that machine. The App finds `~/bin/dsh`, `~/.local/bin/dsh`, or a supported system location. An executable elsewhere can be selected by absolute path in Connection Settings. Material imports use Python 3.11 or later. A reclaim-enabled inbox uses `lsof` to check for active writers. The inbox installer verifies its runtime files, launch agent, configuration, and service state before reporting success. Existing `lan-project` agents are migrated by the same install path. Studio stores the private Git origin and shared materials.
 
 Import a local folder from the sidebar, or register an existing workspace in the host registry. Each project can use its own local inbox. The app displays active DeepSeek sessions while the window is running. Existing DSH session records use DSH's own persistence.
 
@@ -45,6 +45,7 @@ Run the fast source check, then the clean-profile checks and the live check with
 
 ```bash
 npm run check
+npm run test:setup
 npm run test:fresh
 npm run test:startup
 npm run test:appearance
@@ -53,6 +54,17 @@ npm run test:live
 ```
 
 The live check uses an isolated app preferences directory and reads your configured registry. With `PORTSIDE_TEST_HARNESS=1`, it also sends a short test prompt through the configured DeepSeek Harness.
+
+## Local inbox setup
+
+The App runs the bundled client installer when a project inbox is enabled. The same installer can be checked or repaired directly:
+
+```bash
+python3 vendor/portside/scripts/setup_client.py doctor --project PROJECT_ID
+python3 vendor/portside/scripts/setup_client.py repair --project PROJECT_ID
+```
+
+`doctor` checks the configuration, runtime file hashes, launch agent, and service state without changing files. `repair` installs missing or stale runtime files and replaces the legacy `lan-project` agent. The legacy no-subcommand form remains available for compatibility.
 
 ## Sharing and syncing projects
 

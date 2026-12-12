@@ -17,6 +17,7 @@
     "package": "sh scripts/package-mac.sh",
     "image": "npm run package && sh scripts/build-image.sh",
     "test:linked": "node test/linked-path.mjs",
+    "test:setup": "python3 test/setup_client_test.py",
     "test:publish": "python3 test/publish_site_test.py"
   },
   "dependencies": {

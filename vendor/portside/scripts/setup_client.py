@@ -1,112 +1,102 @@
 import argparse
-import hashlib
 import json
-import os
-import plistlib
-import shutil
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
-from portside_files import project_id, real_directory
+from client_install import (
+    CONFIG,
+    LEGACY_CONFIG,
+    build_plan,
+    install,
+    read_config,
+    verify_install,
+)
+from portside_files import project_id
 
 
-LABEL = "local.portside-import"
-CONFIG = Path.home() / ".config/portside/config.toml"
-LEGACY_CONFIG = Path.home() / ".config/lan-project/config.toml"
-RUNTIME = Path.home() / ".local/share/portside"
+def _default_inbox(project):
+    return Path.home() / "Portside" / ".inbox" / project
 
 
-def configure(args, inbox):
-    config = args.config
-    server = {"ssh": args.ssh, "registry": args.registry}
-    if config.exists():
-        original = config.read_text()
-        current = tomllib.loads(original)
-        if any(current["server"].get(key) != value for key, value in server.items()):
-            raise ValueError(f"{config} already points to a different LAN host.")
-    else:
-        original = "[server]\n" + "".join(f"{key} = {json.dumps(value)}\n" for key, value in server.items())
-        current = {"server": server}
-    new = {"path": str(inbox), "reclaim": args.reclaim}
-    existing = current.get("inboxes", {}).get(args.project)
-    if existing is not None:
-        if any(existing.get(key) != value for key, value in new.items()):
-            raise ValueError(f"{args.project} already has a different inbox or cleanup policy in {config}.")
-        return
-    addition = f"\n[inboxes.{args.project}]\npath = {json.dumps(new['path'], ensure_ascii=False)}\n"
-    addition += f"reclaim = {'true' if new['reclaim'] else 'false'}\n"
-    config.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-    temporary = config.with_name(config.name + ".installing")
-    with temporary.open("x") as file:
-        file.write(original.rstrip() + "\n" + addition)
-    try:
-        temporary.chmod(0o600)
-        os.replace(temporary, config)
-    finally:
-        temporary.unlink(missing_ok=True)
+def _current_server(config):
+    source = config
+    if not config.exists() and config == CONFIG and LEGACY_CONFIG.exists():
+        source = LEGACY_CONFIG
+    server = read_config(source).get("server", {})
+    ssh = server.get("ssh")
+    registry = server.get("registry")
+    if not ssh or not registry:
+        raise ValueError(f"{config} has no server configuration; use --ssh and --registry.")
+    return ssh, registry
 
 
-def install_launch_agent(config_path):
-    suffix = hashlib.sha256(os.fsencode(config_path)).hexdigest()[:12]
-    label = LABEL if config_path == CONFIG else f"{LABEL}.{suffix}"
-    directory = Path.home() / "Library/LaunchAgents"
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{label}.plist"
-    domain = f"gui/{os.getuid()}"
-    if path.exists():
-        previous = plistlib.loads(path.read_bytes())
-        if previous.get("Label") != label:
-            raise ValueError(f"Existing launch agent is unrelated: {path}")
-        subprocess.run(["launchctl", "bootout", f"{domain}/{label}"], capture_output=True)
-    config = {
-        "Label": label,
-        "ProgramArguments": [sys.executable, "-B", str(RUNTIME / "portside_import.py"), "run", "--config", str(config_path)],
-        "RunAtLoad": True,
-        "StartInterval": 20,
-        "EnvironmentVariables": {"PATH": "/usr/sbin:/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin"},
-        "StandardOutPath": str(RUNTIME / "import.log"),
-        "StandardErrorPath": str(RUNTIME / "import-errors.log"),
-    }
-    path.write_bytes(plistlib.dumps(config))
-    subprocess.run(["plutil", "-lint", str(path)], check=True)
-    subprocess.run(["launchctl", "bootstrap", domain, str(path)], check=True)
+def _current_inbox(config, project):
+    source = config
+    if not config.exists() and config == CONFIG and LEGACY_CONFIG.exists():
+        source = LEGACY_CONFIG
+    return read_config(source).get("inboxes", {}).get(project, {})
+
+
+def _write_result(plan, problems):
+    if problems:
+        print("Install is incomplete:", file=sys.stderr)
+        for problem in problems:
+            print(f"- {problem}", file=sys.stderr)
+        return 1
+    print(f"Inbox: {plan.inbox}")
+    print(f"Client: {plan.runtime / 'portside_import.py'}")
+    print(f"LaunchAgent: {plan.agent_path}")
+    print("Verification: OK")
+    return 0
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Enroll a local inbox for an existing LAN project.")
-    parser.add_argument("--ssh", required=True, help="Known SSH user@host or SSH alias")
-    parser.add_argument("--registry", required=True, help="Absolute server registry path")
+    parser = argparse.ArgumentParser(description="Install, repair, or verify a Portside local inbox client.")
+    parser.add_argument("command", nargs="?", choices=("install", "repair", "doctor"))
+    parser.add_argument("--ssh", help="Known SSH user@host or SSH alias")
+    parser.add_argument("--registry", help="Absolute server registry path")
     parser.add_argument("--project", required=True, type=project_id)
     parser.add_argument("--inbox", type=Path)
     parser.add_argument("--config", type=Path, default=CONFIG)
-    parser.add_argument("--reclaim", action="store_true", help="Remove verified originals from this inbox")
+    parser.add_argument("--reclaim", action="store_true", default=None,
+                        help="Remove verified originals from this inbox")
     parser.add_argument("--launch-agent", action="store_true", help="Schedule imports at login on macOS")
+    parser.add_argument("--json", action="store_true", help="Print the verifier result as JSON")
     args = parser.parse_args()
-    args.config = args.config.expanduser().absolute()
-    if args.launch_agent and sys.platform != "darwin":
-        parser.error("--launch-agent requires macOS; use portside_import.py watch on Linux.")
-    if args.reclaim and not shutil.which("lsof"):
-        parser.error("lsof is required for reclaim mode.")
-    if not Path(args.registry).is_absolute():
-        parser.error("--registry must be an absolute server path.")
-    inbox = (args.inbox or Path.home() / "Portside" / ".inbox" / args.project).expanduser().absolute()
-    RUNTIME.mkdir(parents=True, mode=0o700, exist_ok=True)
-    inbox.parent.mkdir(parents=True, exist_ok=True)
-    real_directory(inbox, create=True)
-    if args.config == CONFIG and LEGACY_CONFIG.exists() and not CONFIG.exists():
-        CONFIG.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-        shutil.copyfile(LEGACY_CONFIG, CONFIG)
-        CONFIG.chmod(0o600)
-    configure(args, inbox)
-    for name in ("portside_files.py", "portside_import.py"):
-        shutil.copyfile(Path(__file__).with_name(name), RUNTIME / name)
-    if args.launch_agent:
-        install_launch_agent(args.config)
-    print(f"Inbox: {inbox}")
-    print(f"Client: {RUNTIME / 'portside_import.py'}")
+
+    config = args.config.expanduser().absolute()
+    existing = _current_inbox(config, args.project)
+    inbox = Path(args.inbox or existing.get("path") or _default_inbox(args.project)).expanduser().absolute()
+    reclaim = args.reclaim if args.reclaim is not None else bool(existing.get("reclaim", False))
+    ssh, registry = args.ssh, args.registry
+    try:
+        if args.command in (None, "install", "repair") and (not ssh or not registry):
+            ssh, registry = _current_server(config)
+        if registry and not Path(registry).is_absolute():
+            raise ValueError("--registry must be an absolute path.")
+        plan = build_plan(args.project, inbox, config, Path(__file__).parent)
+        launch_agent = bool(args.launch_agent)
+        if args.command == "repair" and sys.platform == "darwin":
+            launch_agent = True
+        if args.command == "doctor":
+            problems = verify_install(plan, require_agent=sys.platform == "darwin")
+            if args.json:
+                print(json.dumps({"ok": not problems, "problems": problems}, ensure_ascii=False))
+            return _write_result(plan, problems)
+        install(plan, ssh=ssh, registry=registry, reclaim=reclaim, launch_agent=launch_agent)
+        problems = verify_install(plan, require_agent=launch_agent)
+        if args.json:
+            print(json.dumps({"ok": not problems, "problems": problems}, ensure_ascii=False))
+        return _write_result(plan, problems)
+    except (OSError, subprocess.SubprocessError, RuntimeError, ValueError, tomllib.TOMLDecodeError) as error:
+        if args.json:
+            print(json.dumps({"ok": False, "problems": [str(error)]}, ensure_ascii=False))
+        else:
+            print(f"Portside client setup failed: {error}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
